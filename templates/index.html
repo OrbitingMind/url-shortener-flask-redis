@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Shortener — Flask + Redis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0D0B14;
+    --bg-mid: #130F1E;
+    --bg-top: #211634;
+    --surface: #181320;
+    --surface-2: #221A2E;
+    --border: #30273E;
+    --border-strong: #3E3350;
+    --text: #F8F7FF;
+    --text-muted: #A8A1B9;
+    --purple: #8B5CF6;
+    --purple-hover: #9F7AEA;
+    --lavender: #C4B5FD;
+    --gold: #FBBF24;
+    --success: #22C55E;
+    --error: #F43F5E;
+    --font-display: 'Space Grotesk', sans-serif;
+    --font-body: 'Inter', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    background-image: radial-gradient(circle at top, var(--bg-top) 0%, var(--bg-mid) 35%, var(--bg) 100%);
+    background-attachment: fixed;
+    color: var(--text);
+    font-family: var(--font-body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--lavender); }
+
+  ::selection { background: var(--purple); color: #F8F7FF; }
+
+  *:focus-visible {
+    outline: 2px solid var(--purple);
+    outline-offset: 2px;
+  }
+
+  .wrap {
+    max-width: 780px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  nav.top {
+    border-bottom: 1px solid var(--border);
+  }
+  nav.top .wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 64px;
+  }
+  .wordmark {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .wordmark .dot { color: var(--purple); }
+  .nav-links {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+  }
+  .nav-links a {
+    font-size: 14px;
+    text-decoration: none;
+    color: var(--text-muted);
+    transition: color 0.2s ease;
+  }
+  .nav-links a:hover { color: var(--text); }
+
+  header.hero {
+    padding: 80px 0 40px;
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--lavender);
+    margin: 0 0 16px;
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-size: 44px;
+    font-weight: 600;
+    line-height: 1.1;
+    margin: 0 0 16px;
+    letter-spacing: -0.01em;
+  }
+  .sub {
+    font-size: 16px;
+    color: var(--text-muted);
+    max-width: 52ch;
+    margin: 0 0 40px;
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    animation: fadeUp 0.25s ease;
+  }
+
+  form.shorten-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
+  }
+  input[type="url"] {
+    flex: 1;
+    min-width: 0;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  input[type="url"]::placeholder { color: var(--text-muted); }
+  input[type="url"]:hover { border-color: var(--border-strong); }
+  input[type="url"]:focus {
+    outline: none;
+    border-color: var(--purple);
+    box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.25);
+  }
+  input[type="url"].invalid {
+    border-color: var(--error);
+  }
+
+  button.primary {
+    background: var(--purple);
+    color: #FFFFFF;
+    border: none;
+    font-family: var(--font-body);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 12px 22px;
+    border-radius: 14px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.2s ease, transform 0.2s ease;
+  }
+  button.primary:hover { background: var(--purple-hover); transform: scale(1.02); }
+  button.primary:active { transform: scale(0.98); }
+  button.primary:disabled {
+    background: var(--border-strong);
+    color: var(--text-muted);
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .ttl-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--text-muted);
+  }
+  .ttl-row input[type="number"] {
+    width: 90px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13px;
+    padding: 7px 10px;
+    border-radius: 10px;
+  }
+  .ttl-row input[type="number"]:focus {
+    outline: none;
+    border-color: var(--purple);
+  }
+
+  .examples {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .examples span { font-size: 13px; color: var(--text-muted); }
+  .chip {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  }
+  .chip:hover { border-color: var(--purple); color: var(--text); transform: scale(1.02); }
+
+  .status-line {
+    font-size: 13px;
+    min-height: 18px;
+    color: var(--error);
+  }
+
+  .result {
+    margin-top: 22px;
+    padding-top: 22px;
+    border-top: 1px solid var(--border);
+    display: none;
+  }
+  .result.show { display: block; animation: fadeUp 0.25s ease; }
+
+  .short-link-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .short-link {
+    font-family: var(--font-mono);
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--lavender);
+    text-decoration: none;
+    word-break: break-all;
+  }
+  .short-link:hover { text-decoration: underline; }
+  .copy-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-family: var(--font-body);
+    font-size: 12px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+  .copy-btn:hover { border-color: var(--purple); color: var(--text); }
+  .copy-btn.copied { color: var(--gold); border-color: var(--gold); }
+
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .meta-cell {
+    background: var(--surface-2);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .meta-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin: 0 0 4px;
+  }
+  .meta-value {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    margin: 0;
+  }
+  .meta-value.clicks { color: var(--gold); }
+
+  details.raw {
+    font-size: 13px;
+  }
+  details.raw summary {
+    cursor: pointer;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    user-select: none;
+  }
+  details.raw summary:hover { color: var(--text); }
+  pre.json {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin: 10px 0 0;
+    overflow-x: auto;
+    color: var(--text-muted);
+  }
+
+  .features {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 56px 0;
+  }
+  .feature {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px 20px;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+  .feature:hover { border-color: var(--border-strong); transform: scale(1.02); }
+  .feature h3 {
+    font-family: var(--font-display);
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 8px;
+  }
+  .feature p {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  section.api h2 {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 600;
+    margin: 0 0 20px;
+  }
+  .endpoint {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .endpoint:last-child { border-bottom: none; }
+  .method {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    min-width: 44px;
+    text-align: center;
+  }
+  .method.get { background: rgba(196, 181, 253, 0.12); color: var(--lavender); }
+  .method.post { background: rgba(251, 191, 36, 0.12); color: var(--gold); }
+  .endpoint-path {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    color: var(--text);
+  }
+  .endpoint-desc {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin-left: auto;
+    text-align: right;
+  }
+
+  footer {
+    border-top: 1px solid var(--border);
+    margin-top: 64px;
+    padding: 28px 0 48px;
+  }
+  footer .wrap {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  footer p {
+    font-size: 13px;
+    color: var(--text-muted);
+    margin: 0;
+  }
+  footer a { text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+
+  @media (max-width: 640px) {
+    h1 { font-size: 32px; }
+    .row { flex-direction: column; }
+    button.primary { width: 100%; }
+    .meta-grid { grid-template-columns: 1fr; }
+    .features { grid-template-columns: 1fr; }
+    .endpoint { flex-wrap: wrap; }
+    .endpoint-desc { margin-left: 56px; text-align: left; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="top">
+  <div class="wrap">
+    <a href="#" class="wordmark"><span class="dot">/</span>shorten</a>
+    <div class="nav-links">
+      <a href="#api">API reference</a>
+      <a href="https://github.com/OrbitingMind/url-shortener-flask-redis" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <header class="hero">
+    <p class="eyebrow">Flask · Redis · REST API</p>
+    <h1>Shorten it. Ship it.</h1>
+    <p class="sub">
+      A link router built from scratch — no third-party service in between.
+      Paste a URL below and watch the actual API turn it into a short,
+      redirect-ready link.
+    </p>
+
+    <div class="panel">
+      <form class="shorten-form" id="shortenForm" novalidate>
+        <div class="row">
+          <input
+            type="url"
+            id="urlInput"
+            name="url"
+            placeholder="https://your-long-url.com/path/to/page"
+            aria-label="Long URL to shorten"
+            required
+          >
+          <button type="submit" class="primary" id="submitBtn">Shorten</button>
+        </div>
+
+        <div class="ttl-row">
+          <label for="ttlInput">Expires after</label>
+          <input type="number" id="ttlInput" name="ttl" min="1" placeholder="none" aria-label="Expiry in seconds, optional">
+          <span>seconds (optional)</span>
+        </div>
+
+        <div class="examples">
+          <span>Try:</span>
+          <button type="button" class="chip" data-url="https://nitk.ac.in">nitk.ac.in</button>
+          <button type="button" class="chip" data-url="https://github.com/OrbitingMind/url-shortener-flask-redis">this repo</button>
+          <button type="button" class="chip" data-url="https://docs.google.com/forms/d/e/example/viewform">a Google Form</button>
+        </div>
+
+        <p class="status-line" id="statusLine" role="alert" aria-live="polite"></p>
+      </form>
+
+      <div class="result" id="resultBlock">
+        <div class="short-link-row">
+          <a href="#" class="short-link" id="shortLinkText" target="_blank" rel="noopener"></a>
+          <button class="copy-btn" id="copyBtn" type="button">Copy</button>
+        </div>
+
+        <div class="meta-grid">
+          <div class="meta-cell">
+            <p class="meta-label">Clicks</p>
+            <p class="meta-value clicks" id="metaClicks">0</p>
+          </div>
+          <div class="meta-cell">
+            <p class="meta-label">Expires</p>
+            <p class="meta-value" id="metaExpires">never</p>
+          </div>
+          <div class="meta-cell">
+            <p class="meta-label">Code</p>
+            <p class="meta-value" id="metaCode">—</p>
+          </div>
+        </div>
+
+        <details class="raw">
+          <summary>View raw API response</summary>
+          <pre class="json" id="rawJson"></pre>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <section class="features">
+    <div class="feature">
+      <h3>Base62 encoded</h3>
+      <p>Codes grow only as fast as they need to — a Redis counter becomes a compact code using 0–9, A–Z, a–z.</p>
+    </div>
+    <div class="feature">
+      <h3>Redis-backed</h3>
+      <p>Every lookup is a single hash read in Redis, so redirects resolve in milliseconds.</p>
+    </div>
+    <div class="feature">
+      <h3>TTL expiry</h3>
+      <p>Set an optional lifetime in seconds. Redis deletes the link automatically — no cleanup job required.</p>
+    </div>
+  </section>
+
+  <section class="api" id="api">
+    <h2>API reference</h2>
+    <div class="endpoint">
+      <span class="method post">POST</span>
+      <span class="endpoint-path">/shorten</span>
+      <span class="endpoint-desc">Create a short code for a long URL</span>
+    </div>
+    <div class="endpoint">
+      <span class="method get">GET</span>
+      <span class="endpoint-path">/&lt;code&gt;</span>
+      <span class="endpoint-desc">Redirect to the original URL, count the click</span>
+    </div>
+    <div class="endpoint">
+      <span class="method get">GET</span>
+      <span class="endpoint-path">/stats/&lt;code&gt;</span>
+      <span class="endpoint-desc">Return click count, created_at, and expiry</span>
+    </div>
+    <div class="endpoint">
+      <span class="method get">GET</span>
+      <span class="endpoint-path">/health</span>
+      <span class="endpoint-desc">Liveness check</span>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Built with Flask and Redis.</p>
+    <a href="https://github.com/OrbitingMind/url-shortener-flask-redis" target="_blank" rel="noopener">View source on GitHub</a>
+  </div>
+</footer>
+
+<script>
+(function () {
+  const form = document.getElementById('shortenForm');
+  const urlInput = document.getElementById('urlInput');
+  const ttlInput = document.getElementById('ttlInput');
+  const submitBtn = document.getElementById('submitBtn');
+  const statusLine = document.getElementById('statusLine');
+  const resultBlock = document.getElementById('resultBlock');
+  const shortLinkText = document.getElementById('shortLinkText');
+  const copyBtn = document.getElementById('copyBtn');
+  const metaClicks = document.getElementById('metaClicks');
+  const metaExpires = document.getElementById('metaExpires');
+  const metaCode = document.getElementById('metaCode');
+  const rawJson = document.getElementById('rawJson');
+
+  let currentCode = null;
+  let pollTimer = null;
+
+  document.querySelectorAll('.chip').forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      urlInput.value = chip.getAttribute('data-url');
+      urlInput.classList.remove('invalid');
+      urlInput.focus();
+    });
+  });
+
+  function isLikelyValidUrl(value) {
+    try {
+      const u = new URL(value);
+      return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  urlInput.addEventListener('input', function () {
+    urlInput.classList.remove('invalid');
+    statusLine.textContent = '';
+  });
+
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    statusLine.textContent = '';
+
+    const url = urlInput.value.trim();
+    const ttlRaw = ttlInput.value.trim();
+
+    if (!isLikelyValidUrl(url)) {
+      urlInput.classList.add('invalid');
+      statusLine.textContent = 'That doesn\'t look like a valid http(s) URL. Check it and try again.';
+      urlInput.focus();
+      return;
+    }
+
+    const body = { url: url };
+    if (ttlRaw) {
+      const ttlNum = parseInt(ttlRaw, 10);
+      if (!Number.isInteger(ttlNum) || ttlNum <= 0) {
+        statusLine.textContent = 'Expiry must be a positive whole number of seconds.';
+        ttlInput.focus();
+        return;
+      }
+      body.ttl = ttlNum;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Shortening…';
+
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+
+    try {
+      const res = await fetch('/shorten', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        statusLine.textContent = data.error || 'Something went wrong. Try again.';
+        return;
+      }
+
+      currentCode = data.code;
+      shortLinkText.textContent = data.short_url;
+      shortLinkText.href = data.short_url;
+      metaCode.textContent = data.code;
+      metaExpires.textContent = data.ttl ? (data.ttl + 's') : 'never';
+      metaClicks.textContent = '0';
+      rawJson.textContent = JSON.stringify(data, null, 2);
+      copyBtn.textContent = 'Copy';
+      copyBtn.classList.remove('copied');
+      resultBlock.classList.remove('show');
+      void resultBlock.offsetWidth;
+      resultBlock.classList.add('show');
+
+      pollTimer = setInterval(refreshStats, 4000);
+    } catch (err) {
+      statusLine.textContent = 'Could not reach the server. Check your connection and try again.';
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Shorten';
+    }
+  });
+
+  async function refreshStats() {
+    if (!currentCode) return;
+    try {
+      const res = await fetch('/stats/' + encodeURIComponent(currentCode));
+      if (!res.ok) return;
+      const data = await res.json();
+      metaClicks.textContent = data.clicks;
+      rawJson.textContent = JSON.stringify(data, null, 2);
+    } catch (e) {
+      /* silent: background refresh, not user-initiated */
+    }
+  }
+
+  copyBtn.addEventListener('click', async function () {
+    try {
+      await navigator.clipboard.writeText(shortLinkText.href);
+      copyBtn.textContent = 'Copied';
+      copyBtn.classList.add('copied');
+      setTimeout(function () {
+        copyBtn.textContent = 'Copy';
+        copyBtn.classList.remove('copied');
+      }, 1800);
+    } catch (e) {
+      statusLine.textContent = 'Could not copy automatically — select and copy the link manually.';
+    }
+  });
+})();
+</script>
+
+</body>
+</html>

@@ -7,7 +7,7 @@ or via a WSGI server:
 
     gunicorn 'app:create_app()'
 """
-from flask import Flask, jsonify
+from flask import Flask, jsonify, render_template
 
 from routes import bp as shortener_bp
 
@@ -15,6 +15,10 @@ from routes import bp as shortener_bp
 def create_app() -> Flask:
     app = Flask(__name__)
     app.register_blueprint(shortener_bp)
+
+    @app.route("/", methods=["GET"])
+    def home():
+        return render_template("index.html")
 
     @app.route("/health", methods=["GET"])
     def health():
