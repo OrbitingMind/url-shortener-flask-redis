@@ -179,24 +179,3 @@ curl http://localhost:5000/stats/1
 - **TTL** relies on Redis's own key expiry (`EXPIRE`), so expired
   links disappear automatically with no background job required.
 
-## Known limitations (worth knowing for an interview walkthrough)
-
-- **Single Redis instance = single point of failure.** No
-  replication/failover is configured here. In production you'd put
-  this behind Redis Sentinel or a managed cluster.
-- **Global counter is a write bottleneck at extreme scale.** `INCR`
-  on one key serializes every write through a single Redis node.
-  Fine for most workloads (Redis does 100k+ ops/sec on a single
-  core), but a sharded counter or Snowflake-style ID scheme would be
-  needed to scale writes horizontally.
-- **Codes are sequential and guessable** (`1`, `2`, `3`, ...), so
-  anyone can enumerate all short links by incrementing the code in
-  the URL. Not suitable if link privacy matters — see the XOR-obfuscation
-  note above, or switch to random-token generation with a collision
-  check/retry loop.
-- **No rate limiting or auth** on `/shorten` — anyone can mint
-  unlimited short links. Add rate limiting per-IP/API-key before
-  exposing this publicly.
-- **`GET /<code>` doubles as the catch-all route**, so it will shadow
-  any future top-level route you add (e.g. `/about`). Worth listing
-  reserved paths explicitly if the API grows.
